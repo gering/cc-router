@@ -269,7 +269,8 @@ bridge answers `native` for one before it asks. A session restores onto the
 opus agent only from a record naming `agent=opus`; a record whose agent the
 table no longer has resumes a `claude-*` id natively, left to Claude. The pure
 table lookup still maps those ids — that is what `claude --proxy
-claude-sonnet-5-5` routes by — but resume inference never does.
+claude-sonnet-5-5` routes by, a newer minor the table does not name
+(`claude-opus-5-7`) included — but resume inference never does.
 
 ## Activation
 
@@ -310,10 +311,13 @@ Calling the native binary by absolute path deliberately bypasses all of this.
   *track the ladder* — every rung the table points at the primary or at the
   rung below it — onto the restored model. That includes "Custom Fable" wherever
   it equals the primary (grok, astra) and, in the luna row, the haiku
-  rung. Rungs pointed elsewhere stay what the table says. The ceiling never
+  rung. A rung in the restored model's own release class (`claude-sonnet-*`,
+  `gpt-*-sol`) follows it as well: an opus session that last ran on
+  claude-sonnet-5-5 keeps its sonnet rung there. Rungs
+  pointed elsewhere take today's table or discovery. The ceiling never
   rises above the row's: rungs left in place must still fit it. Exception: a
   **retained** id (below) is a resume of its row's former primary, so only the
-  rungs equal to the primary follow it and the sonnet rung is not collapsed.
+  rungs of its class follow it and the sonnet rung is not collapsed.
 - A **retired model id is not restored**. A transcript that last answered on
   an id no row carries any more (gpt-5.3-codex-spark, the former codex haiku
   rung) resolves to no profile, so `launch` prints that it could not restore
@@ -338,14 +342,15 @@ Calling the native binary by absolute path deliberately bypasses all of this.
   4.7/4.7 — its sonnet rung sits on the primary, unlike a fresh launch. If a
   resumed sub-agent runs on a different model than a fresh one, check this first.
 - Restoring the row's **own primary** — the common case for every agent that
-  does not auto-select — changes nothing at all: every tier
-  keeps its table value and no note is printed. It used to collapse here too,
+  does not auto-select — leaves the tiers of that model's release class on
+  their table value; the other classes discover as in a fresh launch. It used to collapse here too,
   which silently ran a resumed session's sonnet rung on the primary; for a
   table primary that is no longer the reason a resumed sub-agent differs.
 - The context ceiling is per MODEL, never per row: `verifiedContext` in
-  `internal/agents/selection.go` holds the windows that are actually measured,
-  and a model whose window is known nowhere is assumed to share its predecessor's, or failing that falls back to a
-  conservative 200k — **and says which on stderr**. That includes a
+  `internal/agents/selection.go` holds the windows that are measured (Claude:
+  documented by the provider). A newer Codex or Claude minor inherits its
+  major's window; any other model whose window is known nowhere is assumed to
+  share its predecessor's, or failing that falls back to a conservative 200k — **and says which on stderr**. That includes a
   resumed auto-selected Grok release nobody has measured yet. The ceiling is not
   recorded with the session: it is looked up again at resume from the same
   sources, so it only differs from the start if a measurement or catalog

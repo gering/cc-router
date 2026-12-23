@@ -73,8 +73,9 @@ FAKE_BIN="$TMP_ROOT/bin"
 COMMON_PATH="$FAKE_BIN:/usr/bin:/bin"
 mkdir -p "$CASE_HOME/.cli-proxy-api" "$CASE_HOME/.cache/cliproxy-auth" "$FAKE_BIN" "$TMP_ROOT/wrapper/gateway"
 ln -s "$PKG/bin/testdriver" "$FAKE_BIN/cc-harness-agents"
-# The catalog serves every model of the packaged table and the user-table row.
-catalog=$({ cut -f2-6 "$ROOT/share/models.tsv" | grep -v '^#' | tr '\t' '\n' && echo nova-1; } |
+# The catalog serves every model of the packaged table, the user-table row and
+# two Claude ids no row names: a superseded minor and one newer than the table.
+catalog=$({ cut -f2-6 "$ROOT/share/models.tsv" | grep -v '^#' | tr '\t' '\n' && printf '%s\n' nova-1 claude-sonnet-5-5 claude-opus-5-7; } |
   sort -u | sed 's/.*/{"id":"&"}/' | paste -sd, -)
 printf '{"data":[%s]}' "$catalog" > "$TMP_ROOT/wrapper/gateway/body"
 # The local route: a token, credentials and a fresh prepare-local window.
@@ -224,6 +225,10 @@ run_zsh --proxy claude-sonnet-5-5 prompt
 assert_eq 0 "$RC" "a model id routes"
 assert_eq 'opus remote' "$(routed)" "the model id selects the agent serving it"
 assert_eq $'--model\nclaude-sonnet-5-5\nprompt' "$(< "$WRAPPER_CLAUDE_LOG")" "and the exact model is pinned"
+run_zsh --proxy claude-opus-5-7 prompt
+assert_eq 0 "$RC" "a minor newer than the table routes"
+assert_eq 'opus remote' "$(routed)" "the newer minor selects the opus row"
+assert_eq $'--model\nclaude-opus-5-7\nprompt' "$(< "$WRAPPER_CLAUDE_LOG")" "and is pinned as named"
 
 # Every row of the packaged table is a value of --proxy.
 while IFS= read -r agent; do

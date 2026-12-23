@@ -60,7 +60,8 @@ the cutover. Its acceptance criteria, agreed across both sides:
   Astra's window onto Sol/Terra. One documented exception (Robert, 2026-10-02,
   task codex-minor-discovery): a Codex minor
   `gpt-<major>.<n>-<role>` inherits its verified major's window (372000 for 6),
-  never across majors.
+  never across majors. Claude minors follow the same rule (2026-12-23, task
+  claude-model-discovery): `claude-<family>-5-<n>` inherits major 5's 1000000.
 - **Transparent latest-policy per family**: Grok's "newest canonical with
   known-predecessor assumption" is Robert's explicit policy for Grok; the GPT
   families get their own documented selection policy in this task — no silent
@@ -88,9 +89,9 @@ Implemented separately: [resume-retired-model-error](resume-retired-model-error.
 
 ## Current friction
 The routing helper embeds a profile table while the zsh wrapper separately lists
-model flags. Dynamic discovery covers Grok releases and Codex minors within a
-verified major; a new GPT major or role still requires a client edit even when the
-proxy already serves it. Context limits
+model flags. Dynamic discovery covers Grok releases and Codex and Claude minors
+within a verified major; a new GPT or Claude major or role still requires a
+client edit even when the proxy already serves it. Context limits
 and tier defaults require verification independent of catalog presence. Provider
 response names may differ from advertised aliases (e.g. Grok's -build suffix).
 

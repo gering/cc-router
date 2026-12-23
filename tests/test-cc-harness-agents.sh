@@ -739,6 +739,41 @@ assert_contains "$OUT" $'MODEL=gpt-6-sol\nSUBAGENT=gpt-6-sol\nFABLE=gpt-6-astra\
 run_capture env -i HOME="$TMP_ROOT" PATH="/usr/bin:/bin" "$HELPER" resolve-model gpt-6.1-sol
 assert_eq $'sol\tgpt-6.1-sol' "$OUT" "resolve-model routes a discovered minor to its role, unrenamed"
 
+# CLAUDE MINOR DISCOVERY. The same rule on dashed ids: within major 5 each
+# family takes its newest offered minor. Dated snapshots, a new major and
+# variants move nothing.
+CLAUDE_IDS=(
+  claude-opus-5 claude-opus-5-5 claude-opus-5-6 claude-fable-5-1 claude-fable-5-2
+  claude-sonnet-5-5 claude-sonnet-5-6 claude-haiku-5-5
+)
+setup_case
+write_remote_profile TEST
+set_remote_env
+run_capture env -i "${REMOTE_ENV[@]}" FAKE_CURL_BODY="$(catalog_of "${CLAUDE_IDS[@]}" claude-haiku-5-5-20261001 claude-opus-5-20270101 claude-opus-6 claude-opus-5-7-fast)" \
+  "$HELPER" exec opus -- "$TARGET"
+assert_eq 0 "$RC" "the current Claude catalog execs opus"
+assert_contains "$OUT" $'MODEL=claude-opus-5-6\nSUBAGENT=claude-opus-5-6\nFABLE=claude-fable-5-2\nOPUS=claude-opus-5-6\nSONNET=claude-sonnet-5-6\nHAIKU=claude-haiku-5-5' "dated ids, a 6.x and variants move no Claude rung"
+assert_contains "$OUT" 'CONTEXT=1000000' "the opus row exports the documented window"
+assert_eq '' "$ERR" "and select nothing to report"
+CLAUDE_CATALOG="$(catalog_of "${CLAUDE_IDS[@]}" claude-opus-5-9 claude-opus-5-10 claude-haiku-5-6)"
+run_capture env -i "${REMOTE_ENV[@]}" FAKE_CURL_BODY="$CLAUDE_CATALOG" \
+  "$HELPER" exec opus -- "$TARGET"
+assert_contains "$OUT" $'MODEL=claude-opus-5-10\nSUBAGENT=claude-opus-5-10\nFABLE=claude-fable-5-2\nOPUS=claude-opus-5-10\nSONNET=claude-sonnet-5-6\nHAIKU=claude-haiku-5-6' "each family takes its own newest minor, 5-10 over 5-9"
+assert_contains "$OUT" 'CONTEXT=1000000' "a Claude minor inherits its major's window"
+run_capture env -i "${REMOTE_ENV[@]}" FAKE_CURL_BODY="$CLAUDE_CATALOG" \
+  "$HELPER" list --no-header
+LINE="$(printf '%s\n' "$OUT" | grep $'^cc-harness:opus\t' || true)"
+assert_contains "$LINE" $'cc-harness:opus\tclaude-opus-5-10\tyes\tauto-selected claude-opus-5-10 (candidates: claude-opus-5-10 claude-opus-5-9 claude-opus-5-6 claude-opus-5-5 claude-opus-5; last-known: claude-opus-5-6); context window 1000000 inherited from major 5, not measured' "list shows the newest served opus"
+assert_eq 4 "$(printf '%s\n' "$LINE" | awk -F '\t' '{ print NF }')" "the opus listing stays four columns"
+run_capture env -i "${REMOTE_ENV[@]}" FAKE_CURL_BODY="$CLAUDE_CATALOG" \
+  CC_HARNESS_MODEL_OPUS=claude-opus-5-5 \
+  "$HELPER" exec opus -- "$TARGET"
+assert_contains "$OUT" $'MODEL=claude-opus-5-5\nSUBAGENT=claude-opus-5-5\nFABLE=claude-fable-5-2\nOPUS=claude-opus-5-5\nSONNET=claude-sonnet-5-6\nHAIKU=claude-haiku-5-6' "a pinned superseded opus outranks discovery"
+assert_contains "$OUT" 'CONTEXT=1000000' "and keeps its window"
+run_capture env -i "${REMOTE_ENV[@]}" FAKE_CURL_BODY="$ALL_MODELS" \
+  "$HELPER" list --no-header
+assert_contains "$OUT" 'catalog offers no canonical opus model — claude-opus-5-6 is the last-known model' "a catalog without Claude ids falls back to the table"
+
 # A session recorded on a superseded Sol resumes on EXACTLY that model: the
 # resume path pins it, and the pin must neither be upgraded to gpt-6-sol nor
 # lose its measured window. When the route stops serving it, the row reports
@@ -1583,9 +1618,13 @@ run_capture "$HELPER" resolve-model claude-opus-5
 assert_eq 1 "$RC" "a native model has no agent profile"
 # Not even the opus row's own primary: an Anthropic id resumes natively, and
 # only a session record restores it onto the opus agent.
-run_capture "$HELPER" resolve-model claude-opus-5-5
+run_capture "$HELPER" resolve-model claude-opus-5-6
 assert_eq 1 "$RC" "the opus row's primary is not inferred onto the opus agent"
 assert_contains "$ERR" 'resumes natively' "the refusal says an Anthropic id resumes natively"
+for model in claude-opus-5-5 claude-opus-5-7; do
+  run_capture "$HELPER" resolve-model "$model"
+  assert_eq 1 "$RC" "$model, superseded or discoverable, is not inferred either"
+done
 
 # --- names: the agents `claude --proxy` accepts ---------------------------------
 # Offline (no gateway, no credentials), in table order, and from the EFFECTIVE

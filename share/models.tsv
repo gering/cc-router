@@ -30,12 +30,16 @@
 #   gpt-5.6-terra   372000 — the subscription cap
 #   gpt-6-sol/luna  372000 — floor-tested session budget, not a measured maximum
 #   gpt-6-astra     900000 measured, but exported as 372000: see the ladder
-#   claude-*-5-x    1000000 — max_input_tokens the route reports for all four
-#                   opus rungs (fable 5.1, opus/sonnet/haiku 5.5), matching
-#                   the provider's docs; not a measured fill
+#   claude-*-5-x    1000000 — the provider's documented window for all four
+#                   opus rungs (fable 5.2, opus/sonnet 5.6, haiku 5.5); not a
+#                   measured fill
 #
 # OPUS is Anthropic's own ladder through the gateway's Claude OAuth login, so
-# every rung, the subagent slot included, stays in the Anthropic family. Its
+# every rung, the subagent slot included, stays in the Anthropic family. The
+# ids here are the LAST-KNOWN ladder: on the remote route each rung takes the
+# newest offered claude-<family>-5[-n] of its own family, inheriting major 5's
+# 1000000 unless the catalog advertises less, so a new minor needs no edit here;
+# a new major does, as below. Its
 # ids are native ids too: a session resumes on this row only when its record
 # names the agent, never because its model starts with claude-.
 #
@@ -58,4 +62,4 @@ sol	gpt-6-sol	gpt-6-astra	gpt-6-sol	gpt-5.6-terra	gpt-6-luna	372000	codex	-codex
 terra	gpt-5.6-terra	gpt-6-astra	gpt-6-sol	gpt-5.6-terra	gpt-6-luna	372000	codex	-codex-login	Codex
 luna	gpt-6-luna	gpt-6-astra	gpt-6-sol	gpt-5.6-terra	gpt-6-luna	372000	codex	-codex-login	Codex
 astra	gpt-6-astra	gpt-6-astra	gpt-6-sol	gpt-5.6-terra	gpt-6-luna	372000	codex	-codex-login	Codex
-opus	claude-opus-5-5	claude-fable-5-1	claude-opus-5-5	claude-sonnet-5-5	claude-haiku-5-5	1000000	claude	-claude-login	Anthropic
+opus	claude-opus-5-6	claude-fable-5-2	claude-opus-5-6	claude-sonnet-5-6	claude-haiku-5-5	1000000	claude	-claude-login	Anthropic
