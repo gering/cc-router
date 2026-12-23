@@ -22,6 +22,14 @@ func TestVersionNewer(t *testing.T) {
 		{"gpt-6.1-sol", "gpt-6-sol", true}, // a bare major is its .0
 		{"gpt-6.10-luna", "gpt-6.9-luna", true},
 		{"gpt-6-sol", "gpt-6.0-sol", false},
+		// Claude's dashed minor; a bare major is its .0 here too.
+		{"claude-opus-5-6", "claude-opus-5-5", true},
+		{"claude-opus-5-5", "claude-opus-5-6", false},
+		{"claude-opus-5-10", "claude-opus-5-9", true},
+		{"claude-opus-5-1", "claude-opus-5", true},
+		{"claude-opus-5", "claude-opus-5-0", false},
+		{"claude-opus-6", "claude-opus-5-9", true},
+		{"claude-opus-5-20260101", "claude-opus-5", false}, // a date is no minor
 	}
 	for _, c := range cases {
 		if got := versionNewer(c.a, c.b); got != c.want {
@@ -41,6 +49,17 @@ func TestCandidates(t *testing.T) {
 			t.Errorf("isCandidate(%q) = %v", id, got)
 		}
 	}
+	claude := discovery["claude"].pattern
+	for id, want := range map[string]bool{
+		"claude-opus-5": true, "claude-opus-5-6": true, "claude-sonnet-5-10": true, "claude-haiku-5-5": true, "claude-fable-5-2": true,
+		"claude-haiku-5-5-20261001": false, "claude-opus-5-20260101": false, "claude-opus-5-0": false, "claude-opus-5-06": false,
+		"claude-opus-6": false, "claude-opus-6-1": false, "claude-opus-4-8": false, "claude-mythos-5-2": false,
+		"claude-opus-5-6-fast": false, "claude-opus-5.6": false, "Claude-opus-5-6": false, "anthropic.claude-opus-5-6": false,
+	} {
+		if got := isCandidate(claude, id); got != want {
+			t.Errorf("isCandidate(%q) = %v", id, got)
+		}
+	}
 	s := &selector{env: NewEnv(nil), cat: &Catalog{IDs: strings.Fields("grok-4.1 grok-4.2 grok-4.3 grok-4.4 grok-4.5 grok-4.6 grok-4.7 grok-4.8")}}
 	if got := s.candidates("xai", "grok-*"); got != "grok-4.8 grok-4.7 grok-4.6 grok-4.5 grok-4.4 grok-4.3 …" {
 		t.Fatalf("candidates = %q", got)
@@ -52,6 +71,10 @@ func TestClass(t *testing.T) {
 		"grok-4.6": "grok-*", "grok-composer-2.5-fast": "grok-composer-*-fast",
 		"gpt-6-sol": "gpt-*-sol", "gpt-6.1-sol": "gpt-*-sol", "gpt-5.6-terra": "gpt-*-terra",
 		"kimi-k3": "kimi-k3", "grok-.9": "grok-.9",
+		"claude-opus-5": "claude-opus-*", "claude-opus-5-5": "claude-opus-*", "claude-opus-5-10": "claude-opus-*",
+		"claude-fable-5-2": "claude-fable-*", "claude-sonnet-5-6": "claude-sonnet-*", "claude-haiku-5-5": "claude-haiku-*",
+		"claude-haiku-5-5-20261001": "claude-haiku-*-20261001", "claude-opus-5-20260101": "claude-opus-*-20260101",
+		"claude-opus-5-6-fast": "claude-opus-*-fast",
 	} {
 		if got := class(id); got != want {
 			t.Errorf("class(%s) = %s, want %s", id, got, want)
@@ -70,7 +93,13 @@ func codexLadderCtx(t *testing.T, agent string, ctx map[string]int, extra ...str
 	t.Helper()
 	row := packagedRow(t, agent)
 	ids := append(strings.Fields("gpt-6-astra gpt-6-sol gpt-5.6-terra gpt-6-luna gpt-5.6-sol gpt-5.6-luna gpt-5.5"), extra...)
-	sel := (&selector{env: NewEnv(nil), cat: &Catalog{State: catalogValid, IDs: ids, Context: ctx}}).Resolve(row)
+	return ladder(row, &Catalog{State: catalogValid, IDs: ids, Context: ctx})
+}
+
+// ladder resolves row and returns the exported "model fable opus sonnet haiku
+// ctx" and the note.
+func ladder(row Row, cat *Catalog, env ...string) (string, string) {
+	sel := (&selector{env: NewEnv(env), cat: cat}).Resolve(row)
 	e := sel.Apply(row)
 	return fmt.Sprintf("%s %s %s %s %s %d", e.Model, e.Fable, e.Opus, e.Sonnet, e.Haiku, e.MaxCtx), sel.Note
 }
@@ -162,6 +191,86 @@ func TestCodexResume(t *testing.T) {
 	cross := (&selector{env: NewEnv([]string{"CC_HARNESS_MODEL_ASTRA=gpt-6-sol"}), cat: cat}).Resolve(astra)
 	if got := cross.Apply(astra); got.Model != "gpt-6-sol" || got.Opus != "gpt-6-sol" {
 		t.Errorf("cross-role pin = %+v %q", got, cross.Note)
+	}
+}
+
+func TestClaudeDiscovery(t *testing.T) {
+	row := packagedRow(t, "opus")
+	const table = "claude-opus-5-6 claude-fable-5-2 claude-opus-5-6 claude-sonnet-5-6 claude-haiku-5-5 1000000"
+	resolve := func(cat *Catalog, env ...string) (string, string) {
+		return ladder(row, cat, env...)
+	}
+	valid := func(extra string) *Catalog {
+		return &Catalog{State: catalogValid, Context: map[string]int{}, IDs: strings.Fields(
+			"claude-opus-5 claude-opus-5-5 claude-opus-5-6 claude-fable-5-1 claude-fable-5-2 claude-sonnet-5-5 claude-sonnet-5-6 claude-haiku-5-5 " + extra)}
+	}
+	for _, c := range []struct{ name, extra, want string }{
+		{"the table's ids are the newest", "", table},
+		{"only opus moved", "claude-opus-5-7", "claude-opus-5-7 claude-fable-5-2 claude-opus-5-7 claude-sonnet-5-6 claude-haiku-5-5 1000000"},
+		{"5-10 beats 5-9, minors differ per family",
+			"claude-opus-5-9 claude-opus-5-10 claude-fable-5-10 claude-fable-5-9 claude-sonnet-5-9 claude-sonnet-5-10 claude-haiku-5-10 claude-haiku-5-9 claude-haiku-5-11",
+			"claude-opus-5-10 claude-fable-5-10 claude-opus-5-10 claude-sonnet-5-10 claude-haiku-5-11 1000000"},
+		{"dated, 6.x, variants and foreign ids ignored",
+			"claude-haiku-5-5-20261001 claude-opus-5-20270101 claude-opus-5-7-20270101 claude-opus-6 claude-sonnet-6-1 claude-opus-5-7-fast claude-mythos-5-9 claude-opus-5.9 anthropic.claude-opus-5-9 gpt-6.9-sol",
+			table},
+	} {
+		got, note := resolve(valid(c.extra))
+		if got != c.want || (c.want == table) != (note == "") {
+			t.Errorf("%s: %s %q, want %s", c.name, got, note, c.want)
+		}
+	}
+	if _, note := resolve(valid("claude-opus-5-7")); note != "auto-selected claude-opus-5-7 (candidates: claude-opus-5-7 claude-opus-5-6 claude-opus-5-5 claude-opus-5; last-known: claude-opus-5-6); context window 1000000 inherited from major 5, not measured" {
+		t.Errorf("note = %q", note)
+	}
+	// A catalog that dropped the table's newest has said so: the last-known
+	// id is no floor.
+	older := &Catalog{State: catalogValid, IDs: strings.Fields("claude-opus-5-5 claude-fable-5-2 claude-sonnet-5-6 claude-haiku-5-5")}
+	if got, _ := resolve(older); !strings.HasPrefix(got, "claude-opus-5-5 claude-fable-5-2 claude-opus-5-5 ") {
+		t.Errorf("older catalog = %s", got)
+	}
+	small := valid("claude-sonnet-5-7")
+	small.Context["claude-sonnet-5-7"] = 400000
+	if got, note := resolve(small); !strings.HasSuffix(got, " claude-sonnet-5-7 claude-haiku-5-5 400000") || !strings.Contains(note, "below major 5's 1000000") {
+		t.Errorf("smaller catalog window = %s %q", got, note)
+	}
+
+	// Without a usable catalog the table stands, labelled.
+	for want, cat := range map[string]*Catalog{
+		"(this route has no catalog)":       {State: catalogNone},
+		"(catalog unavailable)":             {State: catalogStale, IDs: []string{"claude-opus-5-9"}},
+		"catalog offers no canonical opus ": {State: catalogValid, IDs: strings.Fields("claude-opus-6 claude-opus-5-20270101 gpt-6-sol")},
+	} {
+		got, note := resolve(cat)
+		if got != table || !strings.Contains(note, want) || !strings.Contains(note, "claude-opus-5-6 is the last-known model") {
+			t.Errorf("fallback %q: %s %q", want, got, note)
+		}
+	}
+
+	// A pin — the resume path's too — beats discovery for its own family;
+	// the other families keep discovering.
+	for _, pin := range []string{"claude-opus-5-5", "claude-opus-5-6", "claude-opus-5-7"} {
+		got, note := resolve(valid("claude-opus-5-8 claude-sonnet-5-7"), "CC_HARNESS_MODEL_OPUS="+pin)
+		if want := pin + " claude-fable-5-2 " + pin + " claude-sonnet-5-7 claude-haiku-5-5 1000000"; got != want {
+			t.Errorf("pin %s = %s %q", pin, got, note)
+		}
+	}
+	// A pin from another family takes that family's rung, so a table id the
+	// route retired cannot strand it.
+	retired := &Catalog{State: catalogValid, IDs: strings.Fields("claude-opus-5-6 claude-fable-5-2 claude-sonnet-5-7 claude-sonnet-5-8 claude-haiku-5-5")}
+	if got, note := resolve(retired, "CC_HARNESS_MODEL_OPUS=claude-sonnet-5-7"); got != "claude-sonnet-5-7 claude-fable-5-2 claude-sonnet-5-7 claude-sonnet-5-7 claude-haiku-5-5 1000000" {
+		t.Errorf("cross-family pin = %s %q", got, note)
+	}
+
+	// A user table on a major the pattern does not admit is never downgraded.
+	next := row
+	next.Model, next.Opus = "claude-opus-6", "claude-opus-6"
+	if got, note := ladder(next, valid("claude-opus-6 claude-sonnet-5-7")); got != "claude-opus-6 claude-fable-5-2 claude-opus-6 claude-sonnet-5-7 claude-haiku-5-5 1000000" {
+		t.Errorf("newer major in the table = %s %q", got, note)
+	}
+	next.Opus = "claude-opus-5-6" // retired: an older rung beside it still discovers
+	cat := &Catalog{State: catalogValid, IDs: strings.Fields("claude-opus-6 claude-opus-5-7 claude-fable-5-2 claude-sonnet-5-6 claude-haiku-5-5")}
+	if got, note := ladder(next, cat); got != "claude-opus-6 claude-fable-5-2 claude-opus-5-7 claude-sonnet-5-6 claude-haiku-5-5 1000000" {
+		t.Errorf("older rung under a newer major = %s %q", got, note)
 	}
 }
 

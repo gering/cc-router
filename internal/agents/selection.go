@@ -21,11 +21,12 @@ import (
 //     labelled as such in the note.
 //
 // Discovery works per release CLASS — an id with its release masked: grok-4.6
-// and grok-4.8 are grok-*, gpt-6-sol and gpt-6.1-sol are gpt-*-sol. Every class
+// and grok-4.8 are grok-*, gpt-6-sol and gpt-6.1-sol are gpt-*-sol, claude-opus-5
+// and claude-opus-5-6 are claude-opus-*. Every class
 // a row's ladder uses resolves on its own: the table's newest id in it moves to
 // the newest offered candidate, the next one to the newest candidate BELOW that
 // can hold the session's ceiling. Grok's two-rung ladder (primary + previous)
-// and Codex's four independent roles are the same rule.
+// and the four independent roles of Codex and Claude are the same rule.
 
 // family is one discovering route family's policy: what it may pick and which
 // windows its picks get.
@@ -39,9 +40,10 @@ type family struct {
 	// 0 = the family's windows never come from the catalog or a predecessor.
 	catalogCap int
 	// majorContext is the verified window every release of a major inherits.
-	// Robert's policy for Codex: a minor is not expected to shrink its major's
-	// window. It never crosses majors, so a major enters the pattern only
-	// together with its measured window.
+	// Robert's policy for Codex, and Claude's too: a minor is not expected to
+	// shrink its major's window. It never crosses majors, so a major enters
+	// the pattern only together with its measured (Claude:
+	// provider-documented) window.
 	majorContext map[string]int
 }
 
@@ -55,14 +57,21 @@ var (
 			pattern:      regexp.MustCompile(`^gpt-6(\.[1-9][0-9]*)?-(sol|terra|luna|astra)$`),
 			majorContext: map[string]int{"6": 372000},
 		},
+		"claude": {
+			// No -5-0 for the same reason. The bounded minor keeps a dated
+			// snapshot (claude-opus-5-20260101) out.
+			pattern:      regexp.MustCompile(`^claude-(fable|opus|sonnet|haiku)-5(-[1-9][0-9]{0,3})?$`),
+			majorContext: map[string]int{"5": 1000000},
+		},
 	}
 
 	// Windows measured (or provider-documented) on this route. It is also what
 	// gives a PINNED tier its real ceiling: the row's max_ctx belongs to the
 	// primary only. Ids with an undocumented window (kimi-k2.7-code, gpt-5.5)
 	// are deliberately absent. gpt-6-sol/luna carry their FLOOR-TESTED session
-	// budget, not a measured maximum; the superseded gpt-5.6-sol/luna stay so a
-	// retained resume pin keeps its window. Ordered: ties in the predecessor
+	// budget, not a measured maximum; the claude windows are the provider's
+	// documented ones. Superseded ids (gpt-5.6-sol/luna, claude-opus-5-5) stay
+	// so a resume pin keeps its window. Ordered: ties in the predecessor
 	// search resolve to the earlier entry.
 	verifiedContext = []verifiedWindow{
 		{"grok-4.3", 500000},
@@ -79,8 +88,11 @@ var (
 		{"gpt-6-luna", 372000},
 		{"gpt-6-astra", 900000},
 		{"claude-fable-5-1", 1000000},
+		{"claude-fable-5-2", 1000000},
 		{"claude-opus-5-5", 1000000},
+		{"claude-opus-5-6", 1000000},
 		{"claude-sonnet-5-5", 1000000},
+		{"claude-sonnet-5-6", 1000000},
 		{"claude-haiku-5-5", 1000000},
 	}
 
@@ -95,6 +107,12 @@ var (
 		"gpt-5.6-luna": "luna",
 	}
 )
+
+// claudeRelease splits a Claude id with a dashed minor into head, major, minor
+// and tail. Its minor is bounded like the discovery pattern's, to the four
+// digits of versionMaxDigits: the eight of a snapshot date stay in the tail, so
+// a snapshot is a class of its own.
+var claudeRelease = regexp.MustCompile(`^(claude-(?:[a-z]+-)?)([0-9]+)-([0-9]{1,4})(-.*)?$`)
 
 const (
 	// What Claude Code assumes for an unrecognized slug: exporting it behaves
@@ -172,8 +190,13 @@ func overrideVar(agent string) string {
 }
 
 // splitRelease locates an id's release: the first '-'-separated segment that
-// starts with a digit (grok-4.6, gpt-6.1-sol, grok-composer-2.5-fast).
+// starts with a digit (grok-4.6, gpt-6.1-sol, grok-composer-2.5-fast). Claude
+// ids put a dash where the others put the dot, so their release is reported
+// dotted: claude-opus-5-6 has version 5.6.
 func splitRelease(id string) (head, version, tail string, ok bool) {
+	if m := claudeRelease.FindStringSubmatch(id); m != nil {
+		return m[1], m[2] + "." + m[3], m[4], true
+	}
 	for i := 0; i+1 < len(id); i++ {
 		if id[i] != '-' || id[i+1] < '0' || id[i+1] > '9' {
 			continue
@@ -433,9 +456,15 @@ func (s *selector) Resolve(r Row) Selection {
 		ceiling = ctx
 		notes = append(notes, fmt.Sprintf("pinned to %s via %s%s", override, variable, note))
 		sel.moves[r.Model] = override
-		// The pinned model's own class is placed too: a cross-role pin
-		// (astra on gpt-6-sol) must not see its Sol rung move past it.
+		// The pinned model's own class is placed too, on the pin: a
+		// cross-role pin (astra on gpt-6-sol, opus on a sonnet) must not see
+		// its rung move past it, nor strand it on a retired table id.
 		pinned[class(r.Model)], pinned[class(override)] = true, true
+		for _, m := range r.tiers() {
+			if class(m) == class(override) {
+				sel.moves[m] = override
+			}
+		}
 		if !otherRole(r.Sonnet, r.Model) {
 			sel.moves[r.Sonnet] = override
 			pinned[class(r.Sonnet)] = true
@@ -479,6 +508,12 @@ func (s *selector) Resolve(r Row) Selection {
 func (s *selector) place(r Row, ids []string, ceiling *int, moves map[string]string, discoverable bool, lastKnown string) []string {
 	var notes []string
 	cls, below, bound := class(ids[0]), "", 0
+	// A user table may name a generation the pattern does not admit yet: that
+	// is deliberate, so discovery never downgrades it. Older rungs still move.
+	pattern, newest := discovery[r.Cred].pattern, s.highest(r.Cred, cls, "", 0)
+	for len(ids) > 0 && !isCandidate(pattern, ids[0]) && versionNewer(ids[0], newest) {
+		ids = ids[1:]
+	}
 	for i, id := range ids {
 		// A class's newest rung is unconstrained and may LOWER the
 		// ceiling; a rung below it must hold the ceiling as it stands.

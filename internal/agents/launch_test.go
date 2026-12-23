@@ -23,7 +23,7 @@ func TestForeignDefault(t *testing.T) {
 		{name: "no model key", user: `{"theme":"dark"}`},
 		{name: "empty model", user: `{"model":""}`},
 		{name: "anthropic id", user: `{"model":"claude-sonnet-5-5"}`},
-		{name: "anthropic id of a row", user: `{"model":"claude-opus-5-5"}`},
+		{name: "anthropic id of a row", user: `{"model":"claude-opus-5-6"}`},
 		{name: "foreign id", user: `{"model":"gpt-5.6-terra","theme":"dark"}`, wantFile: "user", wantModel: "gpt-5.6-terra", wantTable: true},
 		{name: "unknown id", user: `{"model":"mystery-1"}`, wantTable: true},
 		{name: "alias", user: `{"model":"opus"}`, wantTable: true},

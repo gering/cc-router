@@ -58,7 +58,7 @@ func TestPackagedTable(t *testing.T) {
 			t.Errorf("opus rung %s is outside the Anthropic family", m)
 		}
 	}
-	if opus.Fable != "claude-fable-5-1" || opus.Opus != "claude-opus-5-5" || opus.MaxCtx != 1000000 {
+	if opus.Fable != "claude-fable-5-2" || opus.Opus != "claude-opus-5-6" || opus.MaxCtx != 1000000 {
 		t.Errorf("opus row = %+v", opus)
 	}
 }
@@ -135,6 +135,8 @@ func TestResolveModel(t *testing.T) {
 		// infers, not here.
 		{"claude-sonnet-5-5", "opus", "claude-sonnet-5-5"},
 		{"claude-opus-5", "opus", "claude-opus-5"},
+		{"claude-opus-5-7", "opus", "claude-opus-5-7"},
+		{"claude-haiku-5-10", "opus", "claude-haiku-5-10"},
 	}
 	for _, c := range cases {
 		agent, model, err := table.ResolveModel(c.in)

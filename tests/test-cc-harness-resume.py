@@ -39,11 +39,11 @@ resolver = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(resolver)
 A = '11111111-1111-4111-8111-111111111111'
 B = '22222222-2222-4222-8222-222222222222'
-# Every model the packaged table names, plus the user-table and retained ids
-# the cases restore: the default catalog serves them all.
+# Every model the packaged table names, plus the user-table, retained and
+# superseded ids the cases restore: the default catalog serves them all.
 SERVED = sorted({m for line in (ROOT / 'share/models.tsv').read_text().splitlines()
                  if line and not line.startswith('#') for m in line.split('\t')[1:6]}
-                | {'nova-1', 'gpt-5.6-sol', 'gpt-5.6-luna'})
+                | {'nova-1', 'gpt-5.6-sol', 'gpt-5.6-luna', 'claude-sonnet-5-5'})
 
 
 def start_gateway():
@@ -344,10 +344,10 @@ class ResumeTests(Fixture):
         self.assertEqual(self.probes(), 0)
 
     def test_anthropic_ids_resume_natively_without_a_record(self):
-        # claude-opus-5-5 is the opus row's own primary, and still a session
+        # claude-opus-5-6 is the opus row's own primary, and still a session
         # that ran on it resumes natively unless a record names the agent:
         # the transcript alone never infers a route from a claude- id.
-        for model in ('claude-opus-5-5', 'claude-sonnet-5-5'):
+        for model in ('claude-opus-5-6', 'claude-sonnet-5-5', 'claude-opus-5-7'):
             self.session(models=(model,))
             data, warning = self.run_wrapper('--resume', A)
             self.assertEqual((data['agent'], data['args'], warning), (None, ['--resume', A], ''), model)

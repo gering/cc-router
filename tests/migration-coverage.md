@@ -7,7 +7,7 @@ the deltas are summarized below).
 
 Counts are **assertion call sites**, not executed assertions: loops and
 `assert_secret_safe` (three checks) expand at run time. The routing suite here
-runs 479 assertions (`tests/run`), the wrapper suite 181.
+runs 492 assertions (`tests/run`), the wrapper suite 184.
 
 | Disposition | Sites |
 |---|---|
@@ -127,6 +127,13 @@ after a bare `--local` stays a prompt), `--noproxy` (conflicts, with
 dropped inside a routed session), and in the resume suite: Anthropic ids
 resuming natively without a record, the opus row restored only from its
 record, and a record on a vanished row resuming a `claude-*` id natively.
+
+**Claude minor discovery** (cc-router, 2026-12-23): the opus row discovers like
+the Codex rows — within major 5 each family takes its newest offered
+`claude-<family>-5[-<n>]` and inherits 1000000. No upstream site changed. Added:
+the Claude discovery, pin and fallback cases, resolve-model refusing a
+superseded and a not-yet-listed minor, and `--proxy` pinning a minor newer than
+the table; the wrapper and resume catalogs now serve superseded ids too.
 
 | Upstream line | Assertion | Here |
 |---|---|---|
