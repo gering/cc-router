@@ -1,3 +1,5 @@
+> Archived 2026-12-27 · PR #24 (merged @ 9f43ad3) · task/claude-model-discovery
+
 # Discover the newest Claude 5.x model per family
 
 ## Goal

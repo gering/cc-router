@@ -13,3 +13,4 @@
 - 2026-10-20 · PR #20 (merged @ e250619) · foreign-default-model-guard — Foreign default-model guard
 - 2026-10-21 · PR #21 (merged @ 0290779) · resume-retired-model-error — Fail a resume whose recorded model is retired
 - 2026-10-22 · PR #22 (merged @ 10a740c) · statusline-segment — Statusline segment with routing marker and provider quota
+- 2026-12-27 · PR #24 (merged @ 9f43ad3) · claude-model-discovery — Discover the newest Claude 5.x model per family
